@@ -8,7 +8,7 @@
 
 **Tech Stack:** Markdown (GitHub-flavored), mermaid diagrams. No code, no tests, no build. Verification is grep-based on the markdown files.
 
-**Spec:** [`docs/superpowers/specs/2026-05-04-nano-claude-code-study-design.md`](../superpowers/specs/2026-05-04-nano-claude-code-study-design.md)
+**Spec:** [`docs/superpowers/specs/2026-05-04-nano-claude-code-study-design.md`](../specs/2026-05-04-nano-claude-code-study-design.md)
 
 **Source under study:** `/Users/ihan/github.com/collection-claude-code-source-code/nano-claude-code/`
 
