@@ -46,7 +46,7 @@ class ToolDef:
 
 - **`ToolDef`** (`nano-claude-code/tool_registry.py:12-27`) — the descriptor every tool implements; fields above.
 - **`_registry: Dict[str, ToolDef]`** (`nano-claude-code/tool_registry.py:32`) — module-global, insertion-ordered, name-keyed. There is one and only one of these per Python process; `tools.py`, `memory/tools.py`, `multi_agent/tools.py`, and `skill/tools.py` all populate it via `register_tool` at import time.
-- **Tool result type** — plain `str`. Both error and success share the channel; the agent loop appends the string directly into a `tool` message (`agent.py:113-118`). Truncation marker for oversized output is also a string: `"\n[... N chars truncated ...]\n"` (`tool_registry.py:89`).
+- **Tool result type** — plain `str`. Both error and success share the channel; the agent loop appends the string directly into a `tool` message (`agent.py:139-145`). Truncation marker for oversized output is also a string: `"\n[... N chars truncated ...]\n"` (`tool_registry.py:89`).
 - **`TOOL_SCHEMAS`** (`nano-claude-code/tools.py:15-128`) — list of eight JSON-schema dicts in the same order as `_register_builtins`'s `_tool_defs`; positional indexing (`TOOL_SCHEMAS[0]`, …) couples the two lists.
 - **`_SAFE_PREFIXES`** (`nano-claude-code/tools.py:132-142`) — tuple of bash command prefixes that bypass the permission gate.
 
