@@ -22,7 +22,6 @@ flowchart TD
     tools --> registry
     tools -.imports.-> memory
     context --> memory
-    context --> config
     config -.lazy.-> providers
     memory --> registry
 ```
