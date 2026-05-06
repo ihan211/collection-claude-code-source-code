@@ -24,6 +24,10 @@
 - **Tool registry** — The single module-global dict (`_registry`) in `tool_registry.py` that maps every tool name to its `ToolDef`; populated at import time by `tools.py` plus side-effect imports (`memory.tools`, `multi_agent.tools`, `skill.tools`).
 - **Safe-bash prefix** — A command prefix in `_SAFE_PREFIXES` (`tools.py:132-142`) that bypasses the permission gate (e.g. `ls`, `cat`, `git status`); checked by `_is_safe_bash`.
 - **Output truncation marker** — The `[... N chars truncated ...]` string the registry inserts when a tool result exceeds `max_output` (default 32k chars); keeps the first half and last quarter and drops the middle.
+- **Provider registry** — The `PROVIDERS` dict at `providers.py:28` mapping a provider name (`anthropic`, `openai`, `gemini`, `kimi`, `qwen`, `zhipu`, `deepseek`, `ollama`, `lmstudio`, `custom`) to its `type` (`"anthropic"` or `"openai"`), `api_key_env`, optional `base_url`, `context_limit`, and known `models` list; adding a new OpenAI-compatible backend is a one-entry registry edit.
+- **OpenAI-compatible endpoint** — Any HTTP API that speaks the OpenAI chat-completions wire format; `providers.stream_openai_compat` drives all eight non-Anthropic backends (Gemini, Kimi, Qwen, Zhipu, DeepSeek, Ollama, LM Studio, custom) through the same `openai` SDK against different `base_url`s.
+- **Tool-call delta reassembly** — The buffer-by-`index` loop at `providers.py:437-469` that stitches OpenAI's fragmented `tool_calls` chunks into whole calls and `json.loads` the assembled `function.arguments` (falling back to `{"_raw": ...}` on parse failure).
+- **Tool-result coalescing** — `messages_to_anthropic` merges consecutive neutral `tool` rows into one `user` message containing multiple `tool_result` blocks (`providers.py:258-269`), required because Anthropic rejects consecutive same-role messages; the OpenAI-compat path does not coalesce.
 
 ## File → purpose lookup
 
@@ -33,7 +37,7 @@
 | `agent.py` | The agentic core: `AgentState` plus `run(...)`, a generator that streams provider chunks, dispatches tool calls between turns, gates side-effecting tools through `PermissionRequest`, and emits the typed event protocol the REPL consumes. |
 | `tool_registry.py` | The dispatch table: a module-global `Dict[str, ToolDef]` plus `register_tool` / `get_tool` / `get_tool_schemas` / `execute_tool` (which looks up the tool, runs it inside a try/except, and head-and-tail-truncates oversized output). |
 | `tools.py` | Built-in tool implementations (`Read`, `Write`, `Edit`, `Bash`, `Glob`, `Grep`, `WebFetch`, `WebSearch`) plus their JSON schemas, a permission-gating `execute_tool` wrapper that delegates to the registry, and import-time side-effect registration of every built-in and the optional plug-ins (`memory.tools`, `multi_agent.tools`, `skill.tools`). |
-| `providers.py` | TODO |
+| `providers.py` | Multi-model dispatch: a `PROVIDERS` registry (10 backends), neutral-message↔wire-format translators (`messages_to_anthropic`, `messages_to_openai`, `tools_to_openai`), two streaming adapters (`stream_anthropic` for the `anthropic` SDK, `stream_openai_compat` for everything else via the `openai` SDK), and a single `stream(...)` entry point that auto-detects provider from the model string and yields the `TextChunk` / `ThinkingChunk` / `AssistantTurn` events `agent.run` consumes. |
 | `context.py` | TODO |
 | `config.py` | TODO |
 | `memory/` | TODO |
