@@ -4,36 +4,36 @@
 
 ## Terms
 
-- **REPL** — Read-Eval-Print Loop; the interactive prompt cycle in `nano_claude.repl()` that reads a user line, evaluates (slash command or model turn), prints output.
-- **Turn** — One pass of `agent.run(...)` from a single user input until `TurnDone` is yielded; may include multiple tool calls inside one turn.
-- **Tool call** — A `tool_use` content block emitted by the model that names a tool plus its inputs; the agent loop dispatches it to a Python callable via `tool_registry`.
-- **Slash command** — A line beginning with `/` intercepted by `handle_slash` in the REPL and handled locally without invoking the model (e.g. `/help`, `/cost`, `/memory`).
+- **AssistantTurn** — Terminal summary object yielded by `providers.stream` once per turn; aggregates the full assistant text, tool_calls list, and `in_tokens` / `out_tokens` so `agent.run` can record the turn and bill tokens in one place.
+- **Background agent** — A sub-agent task tracked by `multi_agent.tools.get_agent_manager()`; the REPL polls completion notifications between user prompts.
+- **Compaction** — `compaction.maybe_compact(state, config)` called at the top of each loop iteration; rewrites `state.messages` when the context is approaching the model's window limit so the loop can keep running indefinitely.
 - **Event stream** — The typed-event protocol (`TextChunk`, `ThinkingChunk`, `ToolStart`, `ToolEnd`, `PermissionRequest`, `TurnDone`) that `agent.run` yields and the REPL pattern-matches on.
+- **Memory** — Persistent notes stored under `memory/` (manifest scanned by `memory.scan`) and surfaced into the system prompt; users browse via `/memory`.
+- **Memory entry** — A `MemoryEntry` dataclass (`memory/store.py:47-66`) holding `name`, `description`, `type` (`user|feedback|project|reference`), `content`, `file_path`, `created`, and `scope`; persisted as one `<slug>.md` file with YAML frontmatter under `~/.nano_claude/memory/` (user) or `<cwd>/.nano_claude/memory/` (project).
+- **Memory freshness caveat** — The advisory string `memory_freshness_text` returns when a memory is older than 1 day (`memory/scan.py:109-123`); shown by `MemorySearch` to discourage acting on potentially-stale `file:line` claims.
+- **Memory header** — A `MemoryHeader` (`memory/scan.py:23-40`) — frontmatter-only descriptor (`filename`, `mtime_s`, `description`, `type`, `scope`) emitted by `scan_memory_dir`; used for cheap manifest formatting and freshness checks without reading bodies.
+- **Memory injection** — The string returned by `memory.get_memory_context()` (`memory/context.py:71`): the user-scope `MEMORY.md` index plus an optional `[Project memories]\n…` block, line-and-byte-truncated, appended into the system prompt by `context.build_system_prompt`. The model sees the index by default; full bodies require a `MemorySearch` call.
+- **Memory scope** — `"user"` (`~/.nano_claude/memory/`, shared across projects) or `"project"` (`.nano_claude/memory/` anchored at `Path.cwd()`); chosen per-call on `MemorySave` / `MemoryDelete`, defaulting to `"user"`.
+- **MEMORY.md index** — The auto-rebuilt one-line-per-entry manifest (`- [name](file.md) — description`) in each memory directory; rewritten by `_rewrite_index` (`memory/store.py:203`) on every save/delete and capped at 200 lines / 25 KB.
+- **Neutral message format** — The provider-independent dict shape used in `AgentState.messages` (`role`, `content`, optional `tool_calls` / `tool_call_id` / `name`); `providers.stream` translates it to each SDK's wire format so `agent.run` stays provider-agnostic.
+- **OpenAI-compatible endpoint** — Any HTTP API that speaks the OpenAI chat-completions wire format; `providers.stream_openai_compat` drives all eight non-Anthropic backends (Gemini, Kimi, Qwen, Zhipu, DeepSeek, Ollama, LM Studio, custom) through the same `openai` SDK against different `base_url`s.
+- **Output truncation marker** — The `[... N chars truncated ...]` string the registry inserts when a tool result exceeds `max_output` (default 32k chars); keeps the first half and last quarter and drops the middle.
 - **Permission gate** — A `PermissionRequest` event the agent emits before a side-effecting tool runs; the UI mutates `event.granted` synchronously to allow or deny.
 - **Permission mode** — Config value (`auto`, `accept-all`, `manual`) that controls whether the gate prompts the user, auto-allows, or always asks.
-- **System prompt** — The non-user message built each turn by `context.build_system_prompt` (env, cwd, memory manifest, skill list) and sent to the provider.
 - **Provider** — An adapter in `providers.py` that maps a model string (`anthropic/...`, `openai/...`, `ollama/...`) to the right SDK client and request shape.
-- **Skill** — A named prompt template loaded from disk by `skill.py`; matched by `find_skill` when a slash command isn't a built-in, then substituted with arguments and run as a normal turn.
-- **Memory** — Persistent notes stored under `memory/` (manifest scanned by `memory.scan`) and surfaced into the system prompt; users browse via `/memory`.
-- **Background agent** — A sub-agent task tracked by `multi_agent.tools.get_agent_manager()`; the REPL polls completion notifications between user prompts.
-- **Neutral message format** — The provider-independent dict shape used in `AgentState.messages` (`role`, `content`, optional `tool_calls` / `tool_call_id` / `name`); `providers.stream` translates it to each SDK's wire format so `agent.run` stays provider-agnostic.
-- **AssistantTurn** — Terminal summary object yielded by `providers.stream` once per turn; aggregates the full assistant text, tool_calls list, and `in_tokens` / `out_tokens` so `agent.run` can record the turn and bill tokens in one place.
-- **Compaction** — `compaction.maybe_compact(state, config)` called at the top of each loop iteration; rewrites `state.messages` when the context is approaching the model's window limit so the loop can keep running indefinitely.
-- **Tool descriptor** — A `ToolDef` dataclass record (`tool_registry.py:12-27`) registered into the central `_registry` dict; carries `name`, JSON `schema`, the `func` callable, and the `read_only` / `concurrent_safe` flags.
-- **Tool call ID** — The `id` field on a `tool_use` block from the model; the agent loop echoes it back as `tool_call_id` on the matching `tool` message so the provider can pair the result with the request.
-- **Tool registry** — The single module-global dict (`_registry`) in `tool_registry.py` that maps every tool name to its `ToolDef`; populated at import time by `tools.py` plus side-effect imports (`memory.tools`, `multi_agent.tools`, `skill.tools`).
-- **Safe-bash prefix** — A command prefix in `_SAFE_PREFIXES` (`tools.py:132-142`) that bypasses the permission gate (e.g. `ls`, `cat`, `git status`); checked by `_is_safe_bash`.
-- **Output truncation marker** — The `[... N chars truncated ...]` string the registry inserts when a tool result exceeds `max_output` (default 32k chars); keeps the first half and last quarter and drops the middle.
 - **Provider registry** — The `PROVIDERS` dict at `providers.py:28` mapping a provider name (`anthropic`, `openai`, `gemini`, `kimi`, `qwen`, `zhipu`, `deepseek`, `ollama`, `lmstudio`, `custom`) to its `type` (`"anthropic"` or `"openai"`), `api_key_env`, optional `base_url`, `context_limit`, and known `models` list; adding a new OpenAI-compatible backend is a one-entry registry edit.
-- **OpenAI-compatible endpoint** — Any HTTP API that speaks the OpenAI chat-completions wire format; `providers.stream_openai_compat` drives all eight non-Anthropic backends (Gemini, Kimi, Qwen, Zhipu, DeepSeek, Ollama, LM Studio, custom) through the same `openai` SDK against different `base_url`s.
+- **REPL** — Read-Eval-Print Loop; the interactive prompt cycle in `nano_claude.repl()` that reads a user line, evaluates (slash command or model turn), prints output.
+- **Safe-bash prefix** — A command prefix in `_SAFE_PREFIXES` (`tools.py:132-142`) that bypasses the permission gate (e.g. `ls`, `cat`, `git status`); checked by `_is_safe_bash`.
+- **Skill** — A named prompt template loaded from disk by `skill.py`; matched by `find_skill` when a slash command isn't a built-in, then substituted with arguments and run as a normal turn.
+- **Slash command** — A line beginning with `/` intercepted by `handle_slash` in the REPL and handled locally without invoking the model (e.g. `/help`, `/cost`, `/memory`).
+- **System prompt** — The non-user message built each turn by `context.build_system_prompt` (env, cwd, memory manifest, skill list) and sent to the provider.
+- **Tool call** — A `tool_use` content block emitted by the model that names a tool plus its inputs; the agent loop dispatches it to a Python callable via `tool_registry`.
+- **Tool call ID** — The `id` field on a `tool_use` block from the model; the agent loop echoes it back as `tool_call_id` on the matching `tool` message so the provider can pair the result with the request.
+- **Tool descriptor** — A `ToolDef` dataclass record (`tool_registry.py:12-27`) registered into the central `_registry` dict; carries `name`, JSON `schema`, the `func` callable, and the `read_only` / `concurrent_safe` flags.
+- **Tool registry** — The single module-global dict (`_registry`) in `tool_registry.py` that maps every tool name to its `ToolDef`; populated at import time by `tools.py` plus side-effect imports (`memory.tools`, `multi_agent.tools`, `skill.tools`).
 - **Tool-call delta reassembly** — The buffer-by-`index` loop at `providers.py:437-469` that stitches OpenAI's fragmented `tool_calls` chunks into whole calls and `json.loads` the assembled `function.arguments` (falling back to `{"_raw": ...}` on parse failure).
 - **Tool-result coalescing** — `messages_to_anthropic` merges consecutive neutral `tool` rows into one `user` message containing multiple `tool_result` blocks (`providers.py:258-269`), required because Anthropic rejects consecutive same-role messages; the OpenAI-compat path does not coalesce.
-- **Memory entry** — A `MemoryEntry` dataclass (`memory/store.py:47-66`) holding `name`, `description`, `type` (`user|feedback|project|reference`), `content`, `file_path`, `created`, and `scope`; persisted as one `<slug>.md` file with YAML frontmatter under `~/.nano_claude/memory/` (user) or `<cwd>/.nano_claude/memory/` (project).
-- **Memory injection** — The string returned by `memory.get_memory_context()` (`memory/context.py:71`): the user-scope `MEMORY.md` index plus an optional `[Project memories]\n…` block, line-and-byte-truncated, appended into the system prompt by `context.build_system_prompt`. The model sees the index by default; full bodies require a `MemorySearch` call.
-- **MEMORY.md index** — The auto-rebuilt one-line-per-entry manifest (`- [name](file.md) — description`) in each memory directory; rewritten by `_rewrite_index` (`memory/store.py:203`) on every save/delete and capped at 200 lines / 25 KB.
-- **Memory scope** — `"user"` (`~/.nano_claude/memory/`, shared across projects) or `"project"` (`.nano_claude/memory/` anchored at `Path.cwd()`); chosen per-call on `MemorySave` / `MemoryDelete`, defaulting to `"user"`.
-- **Memory header** — A `MemoryHeader` (`memory/scan.py:23-40`) — frontmatter-only descriptor (`filename`, `mtime_s`, `description`, `type`, `scope`) emitted by `scan_memory_dir`; used for cheap manifest formatting and freshness checks without reading bodies.
-- **Memory freshness caveat** — The advisory string `memory_freshness_text` returns when a memory is older than 1 day (`memory/scan.py:109-123`); shown by `MemorySearch` to discourage acting on potentially-stale `file:line` claims.
+- **Turn** — One pass of `agent.run(...)` from a single user input until `TurnDone` is yielded; may include multiple tool calls inside one turn.
 
 ## File → purpose lookup
 
