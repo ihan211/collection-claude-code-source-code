@@ -24,7 +24,7 @@ Inventory (from `grep -nE "^(class |def |async def )"`):
 
 **`AgentState`** (`nano-claude-code/agent.py:22-28`) — the conversation accumulator. `messages` is a list of dicts in a *neutral, provider-independent* shape: `{"role": "user"|"assistant"|"tool", "content": ..., "tool_calls"?: [...], "tool_call_id"?: ..., "name"?: ...}`. `providers.stream` translates this neutral shape into each SDK's wire format. Token counters and `turn_count` accumulate across the whole REPL session, not per call to `run`.
 
-**Event dataclasses** (`nano-claude-code/agent.py:31-50`) — six lightweight messages that form the contract with the REPL. `PermissionRequest` is the only one that flows in *both* directions: `agent.run` yields it with `granted=False`, the UI sets `granted=True` synchronously, then `run` reads it back. All other events are read-only outputs.
+**Event dataclasses** (`nano-claude-code/agent.py:31-50`) — four event dataclasses (`ToolStart`, `ToolEnd`, `TurnDone`, `PermissionRequest`) defined here, plus `TextChunk` / `ThinkingChunk` re-exported from `providers.py` (see line 21 above), together form the six-event contract with the REPL. `PermissionRequest` is the only one that flows in *both* directions: `agent.run` yields it with `granted=False`, the UI sets `granted=True` synchronously, then `run` reads it back. All other events are read-only outputs.
 
 **Neutral message dict** — not a class, but the load-bearing invariant. An `assistant` row always has `content` (text) and `tool_calls` (list, possibly empty). A `tool` row always has `tool_call_id`, `name`, and `content` (the result string). User rows carry only `content`. This is what lets one loop drive Anthropic, OpenAI, and Ollama with no provider-specific code in `agent.py`.
 
@@ -118,7 +118,7 @@ The generator yields a `PermissionRequest`, the REPL mutates `req.granted` in pl
 
 ## Connections
 - Calls into: `tool_registry.get_tool_schemas`, `tools.execute_tool`, `tools` (imported as `_tools_init` purely for its registration side-effects, line 10), `providers.stream` / `AssistantTurn` / `TextChunk` / `ThinkingChunk` / `detect_provider`, `compaction.maybe_compact`.
-- Called by: `nano-claude-code/nano_claude.py` (verified — line 572: `from agent import AgentState, run, TextChunk, ThinkingChunk, ToolStart, ToolEnd, TurnDone, PermissionRequest`). Also called recursively by the `Agent` sub-agent tool in `tools.py` (the `_depth` and `_system_prompt` injected into `config` at line 76 are the breadcrumbs for sub-agent nesting).
+- Called by: `nano-claude-code/nano_claude.py` (verified — line 572: `from agent import AgentState, run, TextChunk, ThinkingChunk, ToolStart, ToolEnd, TurnDone, PermissionRequest`). Also called recursively by `nano-claude-code/multi_agent/subagent.py:264-265` — the `Agent` tool registered via `nano-claude-code/tools.py:459`; the `_depth` and `_system_prompt` injected into `config` at `agent.py:76` are the breadcrumbs for sub-agent nesting.
 - Cross-ref: trace step #4 in `01-execution-trace.md` ("Modules touched (in order)").
 
 ## Surprises / gotchas
