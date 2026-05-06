@@ -19,6 +19,11 @@
 - **Neutral message format** — The provider-independent dict shape used in `AgentState.messages` (`role`, `content`, optional `tool_calls` / `tool_call_id` / `name`); `providers.stream` translates it to each SDK's wire format so `agent.run` stays provider-agnostic.
 - **AssistantTurn** — Terminal summary object yielded by `providers.stream` once per turn; aggregates the full assistant text, tool_calls list, and `in_tokens` / `out_tokens` so `agent.run` can record the turn and bill tokens in one place.
 - **Compaction** — `compaction.maybe_compact(state, config)` called at the top of each loop iteration; rewrites `state.messages` when the context is approaching the model's window limit so the loop can keep running indefinitely.
+- **Tool descriptor** — A `ToolDef` dataclass record (`tool_registry.py:12-27`) registered into the central `_registry` dict; carries `name`, JSON `schema`, the `func` callable, and the `read_only` / `concurrent_safe` flags.
+- **Tool call ID** — The `id` field on a `tool_use` block from the model; the agent loop echoes it back as `tool_call_id` on the matching `tool` message so the provider can pair the result with the request.
+- **Tool registry** — The single module-global dict (`_registry`) in `tool_registry.py` that maps every tool name to its `ToolDef`; populated at import time by `tools.py` plus side-effect imports (`memory.tools`, `multi_agent.tools`, `skill.tools`).
+- **Safe-bash prefix** — A command prefix in `_SAFE_PREFIXES` (`tools.py:132-142`) that bypasses the permission gate (e.g. `ls`, `cat`, `git status`); checked by `_is_safe_bash`.
+- **Output truncation marker** — The `[... N chars truncated ...]` string the registry inserts when a tool result exceeds `max_output` (default 32k chars); keeps the first half and last quarter and drops the middle.
 
 ## File → purpose lookup
 
@@ -26,8 +31,8 @@
 |------|---------|
 | `nano_claude.py` | Entry point and REPL: argparse, slash commands, ANSI/markdown rendering, permission prompt, and the per-turn event-stream consumer that drives `agent.run`. |
 | `agent.py` | The agentic core: `AgentState` plus `run(...)`, a generator that streams provider chunks, dispatches tool calls between turns, gates side-effecting tools through `PermissionRequest`, and emits the typed event protocol the REPL consumes. |
-| `tool_registry.py` | TODO |
-| `tools.py` | TODO |
+| `tool_registry.py` | The dispatch table: a module-global `Dict[str, ToolDef]` plus `register_tool` / `get_tool` / `get_tool_schemas` / `execute_tool` (which looks up the tool, runs it inside a try/except, and head-and-tail-truncates oversized output). |
+| `tools.py` | Built-in tool implementations (`Read`, `Write`, `Edit`, `Bash`, `Glob`, `Grep`, `WebFetch`, `WebSearch`) plus their JSON schemas, a permission-gating `execute_tool` wrapper that delegates to the registry, and import-time side-effect registration of every built-in and the optional plug-ins (`memory.tools`, `multi_agent.tools`, `skill.tools`). |
 | `providers.py` | TODO |
 | `context.py` | TODO |
 | `config.py` | TODO |
